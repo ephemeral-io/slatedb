@@ -1844,7 +1844,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_slatedb_uniffi_checksum_method_settings_set()
 		})
-		if checksum != 16989 {
+		if checksum != 6264 {
 			// If this happens try cleaning and rebuilding your project
 			panic("slatedb: uniffi_slatedb_uniffi_checksum_method_settings_set: UniFFI API checksum mismatch")
 		}
@@ -9425,8 +9425,7 @@ type SettingsInterface interface {
 	// Sets a settings field by dotted path using a JSON literal value.
 	//
 	// `key` identifies the field to update. Use `.` to address nested objects,
-	// for example `compactor_options.max_sst_size` or
-	// `object_store_cache_options.root_folder`.
+	// for example `compactor_options.max_sst_size`.
 	//
 	// `value_json` must be a valid JSON literal matching the target field's
 	// expected type. That means strings must be quoted JSON strings, numbers
@@ -9444,7 +9443,6 @@ type SettingsInterface interface {
 	// - `set("default_ttl_millis", "42")`
 	// - `set("default_ttl_millis", "null")`
 	// - `set("compactor_options.max_sst_size", "33554432")`
-	// - `set("object_store_cache_options.root_folder", "\"/tmp/slatedb-cache\"")`
 	Set(key string, valueJson string) error
 	// Serializes the current settings value to a JSON string.
 	ToJsonString() (string, error)
@@ -9530,8 +9528,7 @@ func SettingsLoad() (*Settings, error) {
 // Sets a settings field by dotted path using a JSON literal value.
 //
 // `key` identifies the field to update. Use `.` to address nested objects,
-// for example `compactor_options.max_sst_size` or
-// `object_store_cache_options.root_folder`.
+// for example `compactor_options.max_sst_size`.
 //
 // `value_json` must be a valid JSON literal matching the target field's
 // expected type. That means strings must be quoted JSON strings, numbers
@@ -9549,7 +9546,6 @@ func SettingsLoad() (*Settings, error) {
 // - `set("default_ttl_millis", "42")`
 // - `set("default_ttl_millis", "null")`
 // - `set("compactor_options.max_sst_size", "33554432")`
-// - `set("object_store_cache_options.root_folder", "\"/tmp/slatedb-cache\"")`
 func (_self *Settings) Set(key string, valueJson string) error {
 	_pointer := _self.ffiObject.incrementPointer("*Settings")
 	defer _self.ffiObject.decrementPointer()
@@ -12120,6 +12116,8 @@ func (_ FfiDestroyerObjectMetadata) Destroy(value ObjectMetadata) {
 
 // The on-disk object-store cache of one reader. Every default is the
 // engine's; `root_folder` `None` disables the cache.
+//
+// Deprecated: the engine is replacing this cache with a local object mirror.
 type ObjectStoreCacheOptions struct {
 	// Directory the cached parts are written under. `None` disables the
 	// cache and every other field is ignored.
@@ -12258,6 +12256,11 @@ type ReadOptions struct {
 	// Whether fetched data blocks should be inserted into the block cache.
 	// SST metadata is cached independently.
 	CacheBlocks bool
+	// How many SSTs or sorted runs a lookup reads at the same time once the
+	// key is not in the newest one. 1 reads them one after another; higher
+	// values lower latency at the cost of extra reads on a hit. 0 is treated
+	// as 1.
+	MaxConcurrentSources uint32
 	// Optional context forwarded to custom filter policies; ignored by
 	// built-in filters.
 	FilterContext *FilterContext
@@ -12269,6 +12272,7 @@ func (r *ReadOptions) Destroy() {
 	FfiDestroyerDurabilityLevel{}.Destroy(r.DurabilityFilter)
 	FfiDestroyerBool{}.Destroy(r.Dirty)
 	FfiDestroyerBool{}.Destroy(r.CacheBlocks)
+	FfiDestroyerUint32{}.Destroy(r.MaxConcurrentSources)
 	FfiDestroyerOptionalFilterContext{}.Destroy(r.FilterContext)
 	FfiDestroyerOptionalTracingOptions{}.Destroy(r.TracingOptions)
 }
@@ -12286,6 +12290,7 @@ func (c FfiConverterReadOptions) Read(reader io.Reader) ReadOptions {
 		FfiConverterDurabilityLevelINSTANCE.Read(reader),
 		FfiConverterBoolINSTANCE.Read(reader),
 		FfiConverterBoolINSTANCE.Read(reader),
+		FfiConverterUint32INSTANCE.Read(reader),
 		FfiConverterOptionalFilterContextINSTANCE.Read(reader),
 		FfiConverterOptionalTracingOptionsINSTANCE.Read(reader),
 	}
@@ -12303,6 +12308,7 @@ func (c FfiConverterReadOptions) Write(writer io.Writer, value ReadOptions) {
 	FfiConverterDurabilityLevelINSTANCE.Write(writer, value.DurabilityFilter)
 	FfiConverterBoolINSTANCE.Write(writer, value.Dirty)
 	FfiConverterBoolINSTANCE.Write(writer, value.CacheBlocks)
+	FfiConverterUint32INSTANCE.Write(writer, value.MaxConcurrentSources)
 	FfiConverterOptionalFilterContextINSTANCE.Write(writer, value.FilterContext)
 	FfiConverterOptionalTracingOptionsINSTANCE.Write(writer, value.TracingOptions)
 }
@@ -12329,6 +12335,9 @@ type ReaderOptions struct {
 	// up after `n` retries and surfaces the underlying error.
 	ObjectStoreMaxRetries *uint32
 	// The reader's object-store cache. `None` is the engine's default.
+	//
+	// Deprecated: the engine is replacing this cache with a local object
+	// mirror.
 	ObjectStoreCacheOptions *ObjectStoreCacheOptions
 }
 
@@ -14651,6 +14660,8 @@ func (_ FfiDestroyerPrefixTarget) Destroy(value PrefixTarget) {
 
 // Which SSTs a reader loads into its disk cache at startup, up to
 // `max_cache_size_bytes`.
+//
+// Deprecated: the engine is replacing this cache with a local object mirror.
 type PreloadLevel uint
 
 const (
