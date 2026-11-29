@@ -47,14 +47,7 @@ slatedb-mirror = { workspace = true }
 slatedb-txn-obj = { workspace = true }
 snap = { workspace = true, optional = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = [
-    "fs",
-    "macros",
-    "sync",
-    "rt",
-    "rt-multi-thread",
-    "signal",
-] }
+tokio = { workspace = true, features = ["fs", "macros", "sync", "rt"] }
 tracing = { workspace = true, features = ["log"] }
 ulid = { workspace = true, features = ["serde"] }
 uuid = { workspace = true, features = ["v4", "serde"] }
@@ -66,8 +59,14 @@ tokio-util = { workspace = true, default-features = false, features = [
 ] }
 url = "2.5.4"
 
+# Emscripten has no signals, and no threads unless the build uses pthreads.
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+
 [dev-dependencies]
 backtrace = "0.3"
+# The integration tests use the default sleeper.
+backon = { workspace = true, features = ["tokio-sleep"] }
 bincode = { workspace = true }
 criterion = { workspace = true, features = ["async_tokio", "html_reports"] }
 ctor = { workspace = true }

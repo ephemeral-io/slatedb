@@ -912,6 +912,7 @@ pub fn load_object_store_from_env(
     dotenvy::from_filename(env_file.unwrap_or(String::from(".env"))).ok();
     let cloud_provider = get_env_variable("CLOUD_PROVIDER")?;
     match cloud_provider.to_lowercase().as_str() {
+        #[cfg(not(target_arch = "wasm32"))]
         "local" => load_local(),
         "memory" => load_memory(),
         #[cfg(feature = "aws")]
@@ -933,6 +934,7 @@ pub fn load_object_store_from_env(
 /// | Env Variable | Doc | Required |
 /// |--------------|-----|----------|
 /// | LOCAL_PATH | The path to the local directory where all data will be stored | Yes |
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_local() -> Result<Arc<dyn ObjectStore>, crate::Error> {
     let local_path = get_env_variable("LOCAL_PATH")?;
     let lfs =
